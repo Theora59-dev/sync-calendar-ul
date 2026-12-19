@@ -23,10 +23,13 @@ if [[ -f "$CONFIG_FILE" ]]; then
 fi
 
 # ----------------------------- defaults -------------------------------------
-# ADE iCal sources (semester 1 & 2). The {firstDate}/{lastDate} placeholders
+# ADE iCal sources (semester 1 & 2). The __firstDate__/__lastDate__ placeholders
 # are replaced with a rolling window (see WINDOW_PAST_DAYS / WINDOW_FUTURE_DAYS).
-SOURCE_S1="${SOURCE_S1:-https://planning.univ-lorraine.fr/jsp/custom/modules/plannings/anonymous_cal.jsp?resources=153008&projectId=14&calType=ical&firstDate={firstDate}&lastDate={lastDate}}"
-SOURCE_S2="${SOURCE_S2:-https://planning.univ-lorraine.fr/jsp/custom/modules/plannings/anonymous_cal.jsp?resources=155970&projectId=14&calType=ical&firstDate={firstDate}&lastDate={lastDate}}"
+SOURCE_S1="${SOURCE_S1:-https://planning.univ-lorraine.fr/jsp/custom/modules/plannings/anonymous_cal.jsp?resources=153008&projectId=14&calType=ical&firstDate=__firstDate__&lastDate=__lastDate__}"
+SOURCE_S2="${SOURCE_S2:-https://planning.univ-lorraine.fr/jsp/custom/modules/plannings/anonymous_cal.jsp?resources=155970&projectId=14&calType=ical&firstDate=__firstDate__&lastDate=__lastDate__}"
+# Copies "miroir" plus récentes des deux semestres : elles complètent S1/S2
+SOURCE_S3="${SOURCE_S3:-https://planning.univ-lorraine.fr/jsp/custom/modules/plannings/anonymous_cal.jsp?resources=149176&projectId=14&calType=ical&firstDate=__firstDate__&lastDate=__lastDate__}"
+SOURCE_S4="${SOURCE_S4:-https://planning.univ-lorraine.fr/jsp/custom/modules/plannings/anonymous_cal.jsp?resources=149310&projectId=14&calType=ical&firstDate=__firstDate__&lastDate=__lastDate__}"
 
 # Your group
 TD_GROUP="${TD_GROUP:-2}"
@@ -81,7 +84,8 @@ Options:
   -h, --help             Show this help.
 
 Environment / config.env variables (see config.env.example):
-  SOURCE_S1, SOURCE_S2   ADE iCal URLs ({firstDate}/{lastDate} placeholders supported)
+  SOURCE_S1..SOURCE_S4  ADE iCal URLs (__firstDate__/__lastDate__ placeholders supported).
+                         S1/S2 = semestres 1/2, S3/S4 = copies plus récentes qui complètent.
   TD_GROUP, TP_GROUP     Your TD/TP group numbers (default: 2 / 3)
   ANGLAIS_GROUPS         Anglais group letter(s) to keep, comma-separated (default: empty)
   EXCLUDE_PATTERNS       Comma-separated exclude keywords (default excludes IVI)
@@ -119,12 +123,14 @@ mkdir -p "$OUTPUT_DIR"
 export TD_GROUP TP_GROUP ANGLAIS_GROUPS EXCLUDE_PATTERNS EXTRA_INCLUDE EXTRA_EXCLUDE
 export CAL_NAME CAL_NAME_REST OUTPUT="$OUT_ICS" OUTPUT_REST="$OUT_ICS_REST" WINDOW_PAST_DAYS WINDOW_FUTURE_DAYS
 # Join sources with '||'
-export SOURCES="${SOURCE_S1}||${SOURCE_S2}"
+export SOURCES="${SOURCE_S1}||${SOURCE_S2}||${SOURCE_S3}||${SOURCE_S4}"
 
 if [[ "$DRY_RUN" -eq 1 ]]; then
   log "DRY RUN: would generate $OUT_ICS from sources:"
   log "  S1: $SOURCE_S1"
   log "  S2: $SOURCE_S2"
+  log "  S3: $SOURCE_S3"
+  log "  S4: $SOURCE_S4"
   log "  TD_GROUP=$TD_GROUP TP_GROUP=$TP_GROUP ANGLAIS_GROUPS=${ANGLAIS_GROUPS:-<none>}"
   log "  EXCLUDE_PATTERNS=$EXCLUDE_PATTERNS"
   exit 0

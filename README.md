@@ -62,7 +62,11 @@ GCAL_CALENDAR="UL - Cours"
 GCAL_CALENDAR_REST="UL - Autres groupes"
 ```
 
-Les sources ADE (`SOURCE_S1` / `SOURCE_S2`) pointent par défaut vers les deux ressources fournies (S1/S2) avec les placeholders `{firstDate}` / `{lastDate}` remplacés automatiquement. Adapte-les si ta ressource ADE change.
+Les sources ADE (`SOURCE_S1` à `SOURCE_S4`) pointent par défaut vers les 4 ressources :
+- `SOURCE_S1` / `SOURCE_S2` : semestres 1 et 2 (ressources `153008` / `155970`) ;
+- `SOURCE_S3` / `SOURCE_S4` : copies « miroir » plus récentes des deux semestres (ressources `149176` / `149310`).
+
+Les 4 flux sont **fusionnés** : les événements avec le même `UID` sont dédupliqués, et la version **la plus récente / la plus complète** est conservée (salle, enseignant, description). Ainsi les calendriers se complètent mutuellement : un événement présent seulement dans une copie plus à jour (ex. un CC3 ajouté tardivement) apparaît quand même. Les placeholders `__firstDate__` / `__lastDate__` sont remplacés automatiquement par une fenêtre glissante.
 
 ## Utilisation
 

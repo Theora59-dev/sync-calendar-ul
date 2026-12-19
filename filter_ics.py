@@ -37,7 +37,7 @@ OUTPUT = os.environ.get("OUTPUT", "").strip()
 OUTPUT_REST = os.environ.get("OUTPUT_REST", "").strip()
 SOURCES = [s for s in os.environ.get("SOURCES", "").split("||") if s.strip()]
 
-# Rolling window used when a source contains {firstDate}/{lastDate} placeholders.
+# Rolling window used when a source contains __firstDate__/__lastDate__ placeholders.
 WINDOW_PAST_DAYS = int(os.environ.get("WINDOW_PAST_DAYS", "14"))
 WINDOW_FUTURE_DAYS = int(os.environ.get("WINDOW_FUTURE_DAYS", "120"))
 
@@ -251,7 +251,7 @@ def fetch_source(src: str) -> str:
     today = datetime.now().date()
     first = (today - timedelta(days=WINDOW_PAST_DAYS)).isoformat()
     last = (today + timedelta(days=WINDOW_FUTURE_DAYS)).isoformat()
-    url = src.replace("{firstDate}", first).replace("{lastDate}", last)
+    url = src.replace("__firstDate__", first).replace("__lastDate__", last)
     if re.match(r"^https?://", url, re.IGNORECASE):
         log(f"fetch: {url}")
         req = urllib.request.Request(url, headers={"User-Agent": "sync-ul-calendar/1.0"})
@@ -272,8 +272,30 @@ def event_key(event: Dict[str, str]) -> str:
         get_prop(event, "SUMMARY").strip(),
         get_prop(event, "DTSTART").strip(),
         get_prop(event, "DTEND").strip(),
-        get_prop(event, "LOCATION").strip(),
     ])
+
+
+def event_quality(event: Dict[str, str]) -> tuple:
+    """Score a duplicate: prefer the most recent, then the most complete version.
+
+    ADE exports the same UID several times (once per group), often with an
+    empty LOCATION/DESCRIPTION and once with the full room/teacher details.
+    Keeping the highest-scoring copy makes sources complete each other.
+    """
+    def num(s: str) -> int:
+        try:
+            return int(s.strip())
+        except (ValueError, AttributeError):
+            return 0
+    loc = get_prop(event, "LOCATION").strip()
+    desc = get_prop(event, "DESCRIPTION").strip()
+    return (
+        num(get_prop(event, "SEQUENCE")),
+        get_prop(event, "LAST-MODIFIED").strip(),
+        bool(loc),
+        len(desc),
+        bool(get_prop(event, "SUMMARY").strip()),
+    )
 
 
 def format_dtstamp() -> str:
@@ -311,12 +333,11 @@ def main() -> int:
         log("ERROR: OUTPUT is empty")
         return 2
 
-    seen = set()
-    kept: List[Dict[str, str]] = []
-    rest: List[Dict[str, str]] = []
-    rest_seen = set()
-    stats: Dict[str, int] = {}
-
+    # Collect every event from every source first. When several sources export
+    # the same UID, keep the most recent/complete version so the calendars
+    # complement each other instead of overwriting with an empty duplicate.
+    unique: Dict[str, Dict[str, str]] = {}
+    duplicates = 0
     for src in SOURCES:
         try:
             ics = fetch_source(src)
@@ -326,21 +347,26 @@ def main() -> int:
         _, events = parse_events(ics)
         log(f"source events: {len(events)} ({src[:80]}{'...' if len(src)>80 else ''})")
         for ev in events:
-            ok, reason = keep_event(ev)
-            stats[reason] = stats.get(reason, 0) + 1
             k = event_key(ev)
-            if ok:
-                if k in seen:
-                    stats["dedup"] = stats.get("dedup", 0) + 1
-                    continue
-                seen.add(k)
-                kept.append(ev)
+            if k in unique:
+                duplicates += 1
+                if event_quality(ev) > event_quality(unique[k]):
+                    unique[k] = ev
             else:
-                # "rest" = everything not in your personal calendar (other groups, excluded options, etc.)
-                if k in rest_seen or k in seen:
-                    continue
-                rest_seen.add(k)
-                rest.append(ev)
+                unique[k] = ev
+
+    kept: List[Dict[str, str]] = []
+    rest: List[Dict[str, str]] = []
+    stats: Dict[str, int] = {"duplicates_merged": duplicates}
+
+    for ev in unique.values():
+        ok, reason = keep_event(ev)
+        stats[reason] = stats.get(reason, 0) + 1
+        if ok:
+            kept.append(ev)
+        else:
+            # "rest" = everything not in your personal calendar (other groups, excluded options, etc.)
+            rest.append(ev)
 
     # Sort by DTSTART for stable output
     def sort_key(ev: Dict[str, str]) -> str:
@@ -367,7 +393,6 @@ def main() -> int:
     for k in sorted(stats):
         log(f"  {k}: {stats[k]}")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())
