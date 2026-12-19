@@ -1,0 +1,8 @@
+config.env
+out/
+.state/
+/tmp/
+credentials.json
+token.json
+__pycache__/
+*.pyc
